@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+
+# imaging data stays out of git
+data/
+out/
+*.nii
+*.nii.gz
+*.nrrd
+*.dcm
