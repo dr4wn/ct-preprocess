@@ -15,10 +15,15 @@ dependencies = ["SimpleITK>=2.3", "numpy>=1.24"]
 [project.optional-dependencies]
 dev = ["pytest>=8", "matplotlib>=3.7"]
 viz = ["matplotlib>=3.7"]
+# segmentation baseline; pinned so smoke numbers are reproducible
+train = ["torch==2.14.1", "monai==1.6.2"]
 
 [project.scripts]
 ctprep = "ctprep.cli:main"
 ctprep-preview = "ctprep.preview:main"
+ctprep-qc = "ctprep.qc:main"
+ctprep-train = "ctprep.train:main"
+ctprep-eval = "ctprep.train:eval_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
