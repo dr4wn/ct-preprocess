@@ -67,7 +67,61 @@ This writes `docs/1_preview.png`. Embed it here with `![before and after](docs/1
 
 ## Data
 
-Public coronary CTA datasets with artery labels include [ImageCAS](https://github.com/XiaoweiXu/ImageCAS-A-Large-Scale-Dataset-and-Benchmark-for-Coronary-Artery-Segmentation-based-on-CT) and ASOCA (Automated Segmentation of Coronary Arteries challenge). Read each dataset's license and access terms before use, and adjust `--image-pattern` / `--label-pattern` to its file names. No imaging data is stored in this repo.
+Public coronary CTA datasets with artery labels include ImageCAS and ASOCA (Automated Segmentation of Coronary Arteries challenge). Read each dataset's license and access terms before use, and adjust `--image-pattern` / `--label-pattern` to its file names. No imaging data is stored in this repo.
+
+### ImageCAS
+
+- Hosted on Kaggle: <https://www.kaggle.com/datasets/xiaoweixumedicalai/imagecas> (version 3, updated 2023-11-30). The project page is <https://github.com/XiaoweiXu/ImageCAS-A-Large-Scale-Dataset-and-Benchmark-for-Coronary-Artery-Segmentation-based-on-CT>, and the paper is Zeng et al., Comput Med Imaging Graph 2023, doi:10.1016/j.compmedimag.2023.102287 (<https://www.sciencedirect.com/science/article/abs/pii/S0895611123001052>, PubMed 37634975).
+- License: CC BY-NC 4.0 (<https://creativecommons.org/licenses/by-nc/4.0/>), as listed on the Kaggle page. Non-commercial use only, with attribution.
+- Access: downloading needs a Kaggle account and an API token (`~/.kaggle/kaggle.json` or `KAGGLE_USERNAME` / `KAGGLE_KEY`). The GitHub page also offers a link and password by email from the author.
+- Size: about 89 GB, packed as 5 split zips of 200 cases each (`1-200`, ..., `801-1000`). Each split zip is four 4.29 GB parts (`.z01`-`.z04`) plus a final part named `.change2zip`. Rename that part to `.zip`, then extract with a tool that reads split archives (`7z x 1-200.zip`). You need about 18 GB free for one block before extraction, so one block cannot be fetched on a small laptop.
+- Files are named `<n>.img.nii.gz` / `<n>.label.nii.gz` and match the command under Usage.
+
+## Segmentation baseline
+
+A patch-based 3D U-Net (MONAI) trained on a ctprep output dir, to show that the pipeline output trains a model. The training code is in an optional extra, so the core install stays SimpleITK + numpy:
+
+```bash
+pip install -e ".[train]"   # torch==2.14.1, monai==1.6.2
+```
+
+It runs on CUDA if available, then Apple MPS, then CPU. On Apple Silicon, use an arm64 Python (`python -c "import platform; print(platform.machine())"` should print `arm64`); x86_64 Python under Rosetta has no MPS.
+
+1. **QC** the preprocessed set: `ctprep-qc out/` prints spacing, slice count, HU min/max and clipped fraction (min, p5, median, p95, max), lists outlier cases by modified z-score (median/MAD, cutoff `--z 3.5`), lists failed cases from the manifest, and flags labels whose values are not `[0, 1]`. It reads only `manifest.csv` and the per-case JSON.
+2. **Train**: `ctprep-train out/ runs/name` reads `manifest.csv`, keeps the `ok` cases that have a label, and makes a case-level train/val split (`--val-fraction`, `--seed`). It writes the split to `runs/name/split.json`, and later runs reuse that file (or one passed with `--split`). Each step samples `--samples` patches per volume, half of them centred on artery voxels, and trains with Dice + cross-entropy loss. Every `--val-every` epochs it runs sliding-window inference on the validation cases and saves the best checkpoint to `best.pt`. At the end it writes per-case Dice to `val_dice.csv`, and the mean Dice, train time and loss history to `val_metrics.json`.
+3. **Evaluate** a saved run again: `ctprep-eval out/ runs/name` writes `eval_dice.csv` and `eval_metrics.json`.
+
+Full-scale training on a GPU machine (about 100 GB of disk for the zips, extracted data and outputs):
+
+```bash
+ctprep imagecas/ out/ --image-pattern "*.img.nii.gz" \
+  --labels imagecas/ --label-pattern "*.label.nii.gz" --require-labels --spacing 0.5 0.5 0.5
+ctprep-qc out/ > out/qc.txt
+ctprep-train out/ runs/imagecas --patch 96 96 96 --epochs 300 --batch-cases 2 --samples 4 --val-every 10 --workers 8
+```
+
+### Smoke-scale result (synthetic, not a benchmark)
+
+Without a Kaggle token, and with a 3 GB data cap that is smaller than one 4.29 GB archive part, no ImageCAS data was downloaded. The smoke run instead uses 12 synthetic phantoms from `tests/phantom.py`. Each phantom is 72³ voxels at 0.7 mm with noisy soft tissue, an unlabeled contrast-filled chamber and 2-3 labeled curved vessels at a similar HU. The run goes through the same ctprep → QC → train → evaluate path. These numbers show that the code runs end to end and that the model learns. They say nothing about coronary segmentation quality on real CTA.
+
+```bash
+python tests/phantom.py data/phantoms 12
+ctprep data/phantoms out/phantoms --image-pattern "*.img.nii.gz" \
+  --labels data/phantoms --label-pattern "*.label.nii.gz" --require-labels --spacing 1 1 1
+ctprep-qc out/phantoms
+ctprep-train out/phantoms runs/smoke --patch 48 48 48 --epochs 60 --val-every 10 --val-fraction 0.25
+```
+
+Result on an Apple M1 (8 GB, MPS). The run stopped at epoch 20 of 60 when its shell session ended. These are `ctprep-eval` scores for the epoch-20 checkpoint (split seed 0, 9 train / 3 val phantoms, about 129 s of training from `split.json` to the last checkpoint write):
+
+| val case | Dice |
+| --- | --- |
+| 6 | 0.6077 |
+| 7 | 0.7286 |
+| 10 | 0.7009 |
+| mean (3 cases) | 0.6790 |
+
+The loss fell from 1.61 (epoch 1) to 0.47 (epoch 20), and validation Dice rose from 0.53 at epoch 10 to 0.68 at epoch 20.
 
 ## Requirements and tests
 
@@ -86,8 +140,12 @@ Each requirement maps to the tests that check it, the way a regulated (SaMD) pro
 | R9 | Write per-case outputs and metadata | `test_process_case_writes_outputs` |
 | R10 | Keep a batch running after a bad case and record it in the manifest | `test_cli_batch_continues_after_bad_case`, `test_cli_require_labels` |
 | R11 | Derive case IDs from file names and patterns | `test_case_id` |
+| R12 | QC report: spacing and HU distributions, outlier cases, failed cases, non-binary labels | `test_robust_outliers`, `test_report_flags_outliers_labels_and_failures`, `test_report_on_pipeline_output` |
+| R13 | Case-level train/val split, written to a file and reused | `test_split_is_case_level_and_reproducible`, `test_split_rejects_unknown_cases`, `test_split_needs_two_cases`, `test_labeled_cases_reads_manifest` |
+| R14 | Per-case Dice | `test_dice_known_values` |
+| R15 | Train, checkpoint and evaluate on ctprep output (skipped without the train extra) | `test_train_and_eval_tiny_run` |
 
-Tests build synthetic CT volumes (air background, 400 HU contrast-filled sphere, 1200 HU calcium core), so CI needs no patient data. Run them with `pytest`.
+Tests build synthetic CT volumes (air background, 400 HU contrast-filled sphere, 1200 HU calcium core, plus the vessel phantoms in `tests/phantom.py`), so CI needs no patient data. Run them with `pytest`. CI installs only `.[dev]`, so `test_train_and_eval_tiny_run` is skipped there. It runs locally once the train extra is installed.
 
 ## License
 
