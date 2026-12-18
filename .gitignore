@@ -12,3 +12,8 @@ out/
 *.nii.gz
 *.nrrd
 *.dcm
+
+# training runs and checkpoints
+runs/
+*.pt
+*.pth
