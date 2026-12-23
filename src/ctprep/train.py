@@ -59,8 +59,8 @@ def evaluate(model, out_dir: Path, cases, patch, device) -> dict[str, float]:
     scores = {}
     for item in items(out_dir, cases):
         case = load_case(item)
-        x = torch.from_numpy(case["image"])[None].to(device)
-        # stitch on cpu so a full volume never has to fit in gpu memory
+        # Keep the input and stitched output on CPU. MONAI moves only each window batch to the model device.
+        x = torch.from_numpy(case["image"])[None]
         logits = sliding_window_inference(x, patch, 4, model, overlap=0.25, sw_device=device, device="cpu")
         scores[item["case_id"]] = dice(logits.argmax(1)[0].numpy(), case["label"][0])
     return scores
