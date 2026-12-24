@@ -79,7 +79,7 @@ Public coronary CTA datasets with artery labels include ImageCAS and ASOCA (Auto
 
 ## Segmentation baseline
 
-A patch-based 3D U-Net (MONAI) trained on a ctprep output dir, to show that the pipeline output trains a model. The training code is in an optional extra, so the core install stays SimpleITK + numpy:
+A patch-based 3D U-Net (MONAI) trained on a ctprep output dir, to show that the pipeline output trains a model. The training code is in an optional extra, so the core install stays limited to SimpleITK, numpy and nibabel:
 
 ```bash
 pip install -e ".[train]"   # torch==2.14.1, monai==1.6.2
@@ -87,7 +87,7 @@ pip install -e ".[train]"   # torch==2.14.1, monai==1.6.2
 
 It runs on CUDA if available, then Apple MPS, then CPU. On Apple Silicon, use an arm64 Python (`python -c "import platform; print(platform.machine())"` should print `arm64`); x86_64 Python under Rosetta has no MPS.
 
-1. **QC** the preprocessed set: `ctprep-qc out/` prints spacing, slice count, HU min/max and clipped fraction (min, p5, median, p95, max), lists outlier cases by modified z-score (median/MAD, cutoff `--z 3.5`), lists failed cases from the manifest, and flags labels whose values are not `[0, 1]`. It reads only `manifest.csv` and the per-case JSON.
+1. **QC** the preprocessed set: `ctprep-qc out/` prints spacing, slice count, HU min/max and clipped fraction (min, p5, median, p95, max), then reopens every successful image and expected label. It checks readable 3D NIfTIs, recorded and image/label geometry, finite values, the configured normalized or HU range, binary nonempty labels, and stale case or staging files. Outliers remain informational; failed cases or integrity errors make the command exit 1.
 2. **Train**: `ctprep-train out/ runs/name` reads `manifest.csv`, keeps the `ok` cases that have a label, and makes a case-level train/val split (`--val-fraction`, `--seed`). It writes the split to `runs/name/split.json`, and later runs reuse that file (or one passed with `--split`). Each step samples `--samples` patches per volume, half of them centred on artery voxels, and trains with Dice + cross-entropy loss. Every `--val-every` epochs it runs sliding-window inference on the validation cases and saves the best checkpoint to `best.pt`. At the end it writes per-case Dice to `val_dice.csv`, and the mean Dice, train time and loss history to `val_metrics.json`.
 3. **Evaluate** a saved run again: `ctprep-eval out/ runs/name` writes `eval_dice.csv` and `eval_metrics.json`.
 
@@ -149,7 +149,7 @@ Each requirement maps to the tests that check it, the way a regulated (SaMD) pro
 | R9 | Replace per-case outputs and metadata as a set, without partial or stale files | `test_process_case_writes_outputs`, `test_process_case_removes_stale_label`, `test_process_case_leaves_no_partial_outputs_when_staging_fails`, `test_process_case_restores_previous_outputs_when_commit_fails` |
 | R10 | Keep a batch running after a bad case and record it in the manifest | `test_cli_batch_continues_after_bad_case`, `test_cli_require_labels` |
 | R11 | Derive case IDs from file names and patterns | `test_case_id` |
-| R12 | QC report: spacing and HU distributions, outlier cases, failed cases, non-binary labels | `test_robust_outliers`, `test_report_flags_outliers_labels_and_failures`, `test_report_on_pipeline_output` |
+| R12 | QC report and gate: distributions and outliers, readable output NIfTIs, geometry, finite configured ranges, binary nonempty labels, failed cases and stale files | `test_robust_outliers`, `test_report_flags_outliers_labels_and_failures`, `test_report_reopens_and_validates_output_niftis`, `test_report_flags_stale_case_and_staging_files`, `test_report_accepts_valid_normalized_and_hu_outputs`, `test_report_on_pipeline_output` |
 | R13 | Case-level train/val split, written and reused only when it is complete, unique and disjoint | `test_split_is_case_level_and_reproducible`, `test_split_rejects_unknown_cases`, `test_split_rejects_unassigned_new_cases`, `test_validate_split_rejects_invalid_partitions`, `test_split_needs_two_cases`, `test_labeled_cases_reads_manifest` |
 | R14 | Per-case Dice | `test_dice_known_values` |
 | R15 | Train, checkpoint and evaluate on ctprep output (skipped without the train extra) | `test_train_and_eval_tiny_run` |
