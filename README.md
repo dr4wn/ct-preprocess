@@ -44,7 +44,7 @@ Images and labels in separate folders with matching file names, plus custom spac
 ctprep scans/ out/ --labels labels/ --spacing 0.4 0.4 0.4 --hu -200 1200
 ```
 
-Every run writes `out/manifest.csv`. A case that fails is logged there with its error and the batch keeps going. The exit code is 0 when all cases pass, 1 when any fail and 2 when no inputs are found.
+Every run writes `out/manifest.csv`. A case that fails is logged there with its error and the batch keeps going. Case files are staged before replacing an earlier result; a failed write restores the earlier set, and a successful image-only rerun removes an obsolete label. The exit code is 0 when all cases pass, 1 when any fail and 2 when no inputs are found.
 
 From Python:
 
@@ -138,7 +138,7 @@ Each requirement maps to the tests that check it, the way a regulated (SaMD) pro
 
 | ID | Requirement | Tests |
 | --- | --- | --- |
-| R1 | Read DICOM series (in HU) and volume files | `test_reads_dicom_series_in_hu`, `test_reads_volume_file` |
+| R1 | Read DICOM series in HU with their patient orientation, and read volume files | `test_reads_dicom_series_in_hu_and_preserves_orientation`, `test_reads_volume_file` |
 | R2 | Reject missing files, empty folders and empty batches | `test_missing_file_raises`, `test_empty_dir_raises`, `test_cli_empty_input` |
 | R3 | Resample to target spacing, keeping origin, direction and physical extent | `test_resample_sets_spacing_and_size`, `test_resample_keeps_origin_and_direction`, `test_resample_preserves_physical_extent`, `test_image_resample_is_float32` |
 | R4 | Resample labels without creating new label values | `test_label_resample_adds_no_new_values` |
@@ -146,15 +146,15 @@ Each requirement maps to the tests that check it, the way a regulated (SaMD) pro
 | R6 | Clip HU to the window; reject an inverted window | `test_clip_hu_bounds`, `test_clip_hu_rejects_inverted_window` |
 | R7 | Normalize the window to [0, 1], or keep HU when disabled | `test_normalize_maps_window_to_unit_range`, `test_no_normalize_keeps_hu` |
 | R8 | Stop a case before writing output if image and label grids differ | `test_check_geometry_passes_on_match`, `test_check_geometry_reports_mismatch`, `test_process_case_rejects_misaligned_label` |
-| R9 | Write per-case outputs and metadata | `test_process_case_writes_outputs` |
+| R9 | Replace per-case outputs and metadata as a set, without partial or stale files | `test_process_case_writes_outputs`, `test_process_case_removes_stale_label`, `test_process_case_leaves_no_partial_outputs_when_staging_fails`, `test_process_case_restores_previous_outputs_when_commit_fails` |
 | R10 | Keep a batch running after a bad case and record it in the manifest | `test_cli_batch_continues_after_bad_case`, `test_cli_require_labels` |
 | R11 | Derive case IDs from file names and patterns | `test_case_id` |
 | R12 | QC report: spacing and HU distributions, outlier cases, failed cases, non-binary labels | `test_robust_outliers`, `test_report_flags_outliers_labels_and_failures`, `test_report_on_pipeline_output` |
-| R13 | Case-level train/val split, written to a file and reused | `test_split_is_case_level_and_reproducible`, `test_split_rejects_unknown_cases`, `test_split_needs_two_cases`, `test_labeled_cases_reads_manifest` |
+| R13 | Case-level train/val split, written and reused only when it is complete, unique and disjoint | `test_split_is_case_level_and_reproducible`, `test_split_rejects_unknown_cases`, `test_split_rejects_unassigned_new_cases`, `test_validate_split_rejects_invalid_partitions`, `test_split_needs_two_cases`, `test_labeled_cases_reads_manifest` |
 | R14 | Per-case Dice | `test_dice_known_values` |
 | R15 | Train, checkpoint and evaluate on ctprep output (skipped without the train extra) | `test_train_and_eval_tiny_run` |
 
-Tests build synthetic CT volumes (air background, 400 HU contrast-filled sphere, 1200 HU calcium core, plus the vessel phantoms in `tests/phantom.py`), so CI needs no patient data. Run them with `pytest`. CI installs only `.[dev]`, so `test_train_and_eval_tiny_run` is skipped there. It runs locally once the train extra is installed.
+Tests build synthetic CT volumes (air background, 400 HU contrast-filled sphere, 1200 HU calcium core, plus the vessel phantoms in `tests/phantom.py`), so CI needs no patient data. Run them with `pytest`. The core CI matrix installs `.[dev]`; a separate Python 3.11 CPU job installs `.[dev,train]` and runs the train/evaluate smoke test.
 
 ## License
 

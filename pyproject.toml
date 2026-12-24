@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,12 +8,13 @@ version = "0.1.0"
 description = "Preprocessing pipeline for coronary CT angiography volumes"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Samir Canelo" }]
 dependencies = ["SimpleITK>=2.3", "numpy>=1.24"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "matplotlib>=3.7"]
+dev = ["pytest>=8", "matplotlib>=3.7", "pydicom>=3.0"]
 viz = ["matplotlib>=3.7"]
 # segmentation baseline; pinned so smoke numbers are reproducible
 train = ["torch==2.14.1", "monai==1.6.2"]

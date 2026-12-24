@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from ctprep.baseline import dice, labeled_cases, load_or_make_split
+from ctprep.baseline import dice, labeled_cases, load_or_make_split, validate_split
 from ctprep.cli import main
 from phantom import phantom, write_case
 
@@ -35,6 +35,38 @@ def test_split_rejects_unknown_cases(tmp_path):
     load_or_make_split(tmp_path / "s.json", ["1", "2", "3"])
     with pytest.raises(ValueError, match="missing"):
         load_or_make_split(tmp_path / "s.json", ["1", "2"])
+
+
+def test_split_rejects_unassigned_new_cases(tmp_path):
+    load_or_make_split(tmp_path / "s.json", ["1", "2", "3"])
+    with pytest.raises(ValueError, match="not assigned"):
+        load_or_make_split(tmp_path / "s.json", ["1", "2", "3", "4"])
+
+
+@pytest.mark.parametrize(
+    "split, message",
+    [
+        ({"train": [], "val": ["1"]}, "non-empty"),
+        ({"train": ["1"], "val": []}, "non-empty"),
+        ({"train": ["1", "1"], "val": ["2"]}, "duplicate"),
+        ({"train": ["1", "2"], "val": ["2"]}, "overlap"),
+        ({"train": [1], "val": ["2"]}, "strings"),
+    ],
+)
+def test_validate_split_rejects_invalid_partitions(split, message):
+    with pytest.raises(ValueError, match=message):
+        validate_split(split)
+
+
+@pytest.mark.parametrize("fraction", [0, 1, -0.1, 1.1, float("nan")])
+def test_split_rejects_invalid_val_fraction(tmp_path, fraction):
+    with pytest.raises(ValueError, match="val_fraction"):
+        load_or_make_split(tmp_path / "s.json", ["1", "2"], fraction)
+
+
+def test_split_rejects_duplicate_available_cases(tmp_path):
+    with pytest.raises(ValueError, match="duplicate"):
+        load_or_make_split(tmp_path / "s.json", ["1", "1", "2"])
 
 
 def test_split_needs_two_cases(tmp_path):

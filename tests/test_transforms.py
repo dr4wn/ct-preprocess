@@ -15,9 +15,11 @@ def test_resample_sets_spacing_and_size(ct_pair):
 
 def test_resample_keeps_origin_and_direction(ct_pair):
     img, _ = ct_pair
+    direction = (0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+    img.SetDirection(direction)
     out = resample(img, (0.5, 0.5, 0.5))
     assert out.GetOrigin() == pytest.approx(ORIGIN)
-    assert out.GetDirection() == img.GetDirection()
+    assert out.GetDirection() == direction
 
 
 def test_resample_preserves_physical_extent(ct_pair):

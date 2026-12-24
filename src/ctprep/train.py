@@ -17,7 +17,7 @@ from monai.networks.nets import UNet
 from monai.transforms import Compose, RandCropByPosNegLabeld, SpatialPadd
 from monai.utils import set_determinism
 
-from .baseline import dice, labeled_cases, load_or_make_split
+from .baseline import dice, labeled_cases, load_or_make_split, validate_split
 
 log = logging.getLogger("ctprep.train")
 
@@ -160,7 +160,10 @@ def eval_main(argv=None) -> int:
     ap.add_argument("run", type=Path, help="run dir holding best.pt and split.json")
     ap.add_argument("--split", type=Path, help="default <run>/split.json")
     args = ap.parse_args(argv)
-    split = json.loads((args.split or args.run / "split.json").read_text())
+    split = validate_split(
+        json.loads((args.split or args.run / "split.json").read_text()),
+        labeled_cases(args.data),
+    )
     device = pick_device()
     state = torch.load(args.run / "best.pt", map_location=device)
     model = build_model(state["channels"]).to(device)
