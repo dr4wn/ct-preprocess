@@ -123,7 +123,7 @@ def main(argv=None) -> int:
     opt = torch.optim.Adam(model.parameters(), lr=args.lr)
     ckpt = args.run / "best.pt"
 
-    best, history, t0 = -1.0, [], time.time()
+    best, history, t0 = -1.0, [], time.perf_counter()
     for epoch in range(1, args.epochs + 1):
         model.train()
         losses = []
@@ -142,12 +142,12 @@ def main(argv=None) -> int:
                 torch.save({"model": model.state_dict(), "channels": list(args.channels), "patch": list(patch), "epoch": epoch}, ckpt)
         history.append(row)
         log.info("epoch %d %s", epoch, " ".join(f"{k} {v:.4f}" for k, v in row.items() if k != "epoch"))
-    train_seconds = time.time() - t0
+    train_seconds = time.perf_counter() - t0
 
     state = torch.load(ckpt, map_location=device)
     model.load_state_dict(state["model"])
     scores = evaluate(model, args.data, split["val"], patch, device)
-    info = {"device": str(device), "train_cases": len(split["train"]), "train_seconds": round(train_seconds, 1),
+    info = {"device": str(device), "train_cases": len(split["train"]), "train_seconds": round(train_seconds, 3),
             "best_epoch": state["epoch"], "args": {k: str(v) for k, v in vars(args).items()}, "history": history}
     write_scores(args.run, scores, info)
     return 0
