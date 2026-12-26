@@ -203,11 +203,16 @@ def _audit_outputs(out: Path, rows, metas, issues: list[str]) -> None:
 
 def _build_report(out_dir, z: float = 3.5) -> tuple[str, bool]:
     out = Path(out_dir)
-    with open(out / "manifest.csv", newline="") as f:
-        rows = list(csv.DictReader(f))
+    try:
+        with open(out / "manifest.csv", newline="") as f:
+            rows = list(csv.DictReader(f, strict=True))
+    except (OSError, UnicodeError, csv.Error) as error:
+        return f"output integrity:\n  unreadable manifest.csv: {_error_summary(error)}", False
     ok_rows = [row for row in rows if row.get("status") == "ok"]
     failed = [row for row in rows if row.get("status") != "ok"]
     issues = []
+    if not rows:
+        issues.append("manifest.csv contains no cases")
     case_ids = [row.get("case_id", "") for row in rows]
     if any(not case_id for case_id in case_ids):
         issues.append("manifest contains an empty case_id")
