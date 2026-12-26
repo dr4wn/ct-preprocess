@@ -3,6 +3,7 @@ import json
 
 import nibabel as nib
 import numpy as np
+import pytest
 import SimpleITK as sitk
 
 from ctprep.qc import main, report, robust_outliers
@@ -84,6 +85,21 @@ def write_out(out, metas, failed=()):
             (out / f"{case_id}.json").write_text(json.dumps(item))
         for cid, error in failed:
             writer.writerow({"case_id": cid, "status": "failed", "error": error, "output_size": ""})
+
+
+@pytest.mark.parametrize("content", ["", "case_id,status\n"])
+def test_empty_manifest_fails_qc(tmp_path, content, capsys):
+    (tmp_path / "manifest.csv").write_text(content)
+    assert main([str(tmp_path)]) == 1
+    assert "manifest.csv contains no cases" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("content", [None, 'case_id,status\n"unfinished,ok'])
+def test_unreadable_manifest_fails_qc(tmp_path, content, capsys):
+    if content is not None:
+        (tmp_path / "manifest.csv").write_text(content)
+    assert main([str(tmp_path)]) == 1
+    assert "unreadable manifest.csv" in capsys.readouterr().out
 
 
 def test_robust_outliers():
