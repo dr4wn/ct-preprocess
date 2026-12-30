@@ -27,10 +27,16 @@ def find_images(root: Path, pattern: str | None) -> list[Path]:
     return sorted(p for p in root.iterdir() if p.is_dir() or is_volume_file(p))
 
 
-def find_labels(root: Path | None, pattern: str | None) -> dict[str, Path]:
+def index_cases(root: Path | None, pattern: str | None) -> dict[str, Path]:
     if root is None:
         return {}
-    return {case_id(p, pattern): p for p in find_images(root, pattern)}
+    cases: dict[str, Path] = {}
+    for path in find_images(root, pattern):
+        cid = case_id(path, pattern)
+        if cid in cases:
+            raise ValueError(f"duplicate case ID {cid!r} for {cases[cid]} and {path}")
+        cases[cid] = path
+    return cases
 
 
 def parse_args(argv=None) -> argparse.Namespace:
@@ -51,16 +57,18 @@ def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     args = parse_args(argv)
     cfg = Config(spacing=tuple(args.spacing), hu_window=tuple(args.hu), normalize=not args.no_normalize)
-    images = find_images(args.input, args.image_pattern)
-    if not images:
-        log.error("no images found in %s", args.input)
+    try:
+        images = index_cases(args.input, args.image_pattern)
+        if not images:
+            raise ValueError(f"no images found in {args.input}")
+        labels = index_cases(args.labels, args.label_pattern)
+    except ValueError as e:
+        log.error("%s", e)
         return 2
-    labels = find_labels(args.labels, args.label_pattern)
 
     args.output.mkdir(parents=True, exist_ok=True)
     rows, failed = [], 0
-    for path in images:
-        cid = case_id(path, args.image_pattern)
+    for cid, path in images.items():
         label = labels.get(cid)
         try:
             if args.require_labels and label is None:

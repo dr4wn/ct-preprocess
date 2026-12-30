@@ -130,6 +130,24 @@ def test_cli_require_labels(case_files, tmp_path):
     assert code == 1
 
 
+@pytest.mark.parametrize("duplicate", ["images", "labels"])
+def test_cli_rejects_duplicate_case_ids_before_writing(tmp_path, caplog, duplicate):
+    images, labels, out = (tmp_path / name for name in ("images", "labels", "out"))
+    for folder in (images, labels, out):
+        folder.mkdir()
+    (images / "1.nii").touch()
+    (labels / "1.nii").touch()
+    (tmp_path / duplicate / "1.nrrd").touch()
+    manifest = out / "manifest.csv"
+    manifest.write_text("previous run")
+
+    assert main([str(images), str(out), "--labels", str(labels)]) == 2
+    assert "duplicate case ID '1'" in caplog.text
+    for name in ("1.nii", "1.nrrd"):
+        assert str(tmp_path / duplicate / name) in caplog.text
+    assert manifest.read_text() == "previous run"
+
+
 def test_cli_empty_input(tmp_path):
     (tmp_path / "empty").mkdir()
     assert main([str(tmp_path / "empty"), str(tmp_path / "out")]) == 2

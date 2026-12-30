@@ -44,7 +44,9 @@ Images and labels in separate folders with matching file names, plus custom spac
 ctprep scans/ out/ --labels labels/ --spacing 0.4 0.4 0.4 --hu -200 1200
 ```
 
-Every run writes `out/manifest.csv`. A case that fails is logged there with its error and the batch keeps going. Case files are staged before replacing an earlier result; a failed write restores the earlier set, and a successful image-only rerun removes an obsolete label. The exit code is 0 when all cases pass, 1 when any fail and 2 when no inputs are found.
+Case IDs must be unique within the images and within the labels. If two images or two labels share an ID (for example, `1.nii` and `1.nrrd`), ctprep reports both paths and exits with code 2 before writing any files. No images found also returns 2.
+
+Once processing starts, ctprep writes `out/manifest.csv`. A case that fails is logged there with its error and the batch keeps going. Case files are staged before replacing an earlier result. A failed write restores the earlier set, and a successful image-only rerun removes an obsolete label. The exit code is 0 when all cases pass and 1 when any fail.
 
 From Python:
 
