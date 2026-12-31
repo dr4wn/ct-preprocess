@@ -20,17 +20,26 @@ def test_focus_point_without_label_is_center(ct_pair):
 
 
 @pytest.mark.parametrize("panel", ["original", "processed"])
-def test_preview_rejects_shifted_contour(case_files, tmp_path, panel):
+@pytest.mark.parametrize("field", ["origin", "size", "spacing", "direction"])
+def test_preview_rejects_misaligned_contour(case_files, tmp_path, panel, field):
     scan = case_files / "1.img.nii.gz"
     label = case_files / "1.label.nii.gz"
-    shifted = sitk.ReadImage(str(label))
-    x, y, z = shifted.GetOrigin()
-    shifted.SetOrigin((x + 5, y, z))
-    wrong = tmp_path / "shifted.nii.gz"
-    sitk.WriteImage(shifted, str(wrong))
+    mask = sitk.ReadImage(str(label))
+    if field == "origin":
+        x, y, z = mask.GetOrigin()
+        mask.SetOrigin((x + 5, y, z))
+    elif field == "size":
+        mask = mask[:-1, :, :]
+    elif field == "spacing":
+        x, y, z = mask.GetSpacing()
+        mask.SetSpacing((2 * x, y, z))
+    elif field == "direction":
+        mask.SetDirection((-1, 0, 0, 0, -1, 0, 0, 0, 1))
+    wrong = tmp_path / "misaligned.nii.gz"
+    sitk.WriteImage(mask, str(wrong))
     png = tmp_path / "preview.png"
     before, after = (wrong, label) if panel == "original" else (label, wrong)
-    with pytest.raises(ValueError, match=rf"{panel}.*geometry mismatch.*origin"):
+    with pytest.raises(ValueError, match=rf"{panel}.*geometry mismatch.*{field}"):
         make_figure(scan, scan, png, before, after)
     assert not png.exists()
 
