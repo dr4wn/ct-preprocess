@@ -39,7 +39,8 @@ def _describe(img: sitk.Image) -> str:
     return f"{size} voxels, {sp} mm"
 
 
-def make_figure(original, processed, out_png, label=None, processed_label=None, hu_window=(-300.0, 1500.0)):
+def make_figure(original, processed, out_png, label=None, processed_label=None,
+                hu_window=(-300.0, 1500.0), *, normalized=True):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -52,13 +53,14 @@ def make_figure(original, processed, out_png, label=None, processed_label=None, 
 
     panels = [
         ("Before (HU)", img, lab, hu_window),
-        ("After (normalized)", proc, plab, None),
+        ("After (normalized)" if normalized else "After (HU)", proc, plab,
+         (0.0, 1.0) if normalized else hu_window),
     ]
     fig, axes = plt.subplots(1, 2, figsize=(11, 5.6), constrained_layout=True)
     for ax, (title, vol, mask, window) in zip(axes, panels):
         sl = axial_slice(vol, point)
         sx, sy = vol.GetSpacing()[:2]
-        vmin, vmax = window if window else (0.0, 1.0)
+        vmin, vmax = window
         im = ax.imshow(sl, cmap="gray", vmin=vmin, vmax=vmax, aspect=sy / sx, interpolation="nearest")
         if mask is not None:
             ax.contour(axial_slice(mask, point) > 0, levels=[0.5], colors="#e4572e", linewidths=0.8)
@@ -85,9 +87,12 @@ def main(argv=None) -> int:
     proc = args.out_dir / f"{args.case_id}_image.nii.gz"
     plab = args.out_dir / f"{args.case_id}_label.nii.gz"
     meta_path = args.out_dir / f"{args.case_id}.json"
-    window = tuple(json.loads(meta_path.read_text())["config"]["hu_window"]) if meta_path.exists() else (-300.0, 1500.0)
+    config = {"hu_window": (-300.0, 1500.0)}
+    if meta_path.exists():
+        config = json.loads(meta_path.read_text())["config"]
     png = args.png or Path("docs") / f"{args.case_id}_preview.png"
-    make_figure(args.original, proc, png, args.label, plab if plab.exists() else None, window)
+    make_figure(args.original, proc, png, args.label, plab if plab.exists() else None,
+                tuple(config["hu_window"]), normalized=config.get("normalize", True))
     print(png)
     return 0
 
