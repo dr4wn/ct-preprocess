@@ -13,6 +13,7 @@ import numpy as np
 import SimpleITK as sitk
 
 from .io import read_volume
+from .transforms import check_geometry
 
 
 def focus_point(img: sitk.Image, label: sitk.Image | None) -> tuple[float, ...]:
@@ -48,6 +49,12 @@ def make_figure(original, processed, out_png, label=None, processed_label=None, 
     img, proc = read_volume(original), read_volume(processed)
     lab = read_volume(label) if label else None
     plab = read_volume(processed_label) if processed_label else None
+    for panel, volume, mask in (("original", img, lab), ("processed", proc, plab)):
+        if mask is not None:
+            try:
+                check_geometry(volume, mask)
+            except ValueError as exc:
+                raise ValueError(f"{panel} panel: {exc}") from exc
     point = focus_point(proc, plab)
 
     panels = [
